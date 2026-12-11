@@ -107,7 +107,7 @@ table{border-collapse:collapse;font-variant-numeric:tabular-nums}
     <div class="edit">
       <label class="fld" for="num">Число на ленте<input id="num" inputmode="numeric" autocomplete="off"></label>
       <label class="fld" for="raw">или своя лента (0, 1)<input id="raw" autocomplete="off" spellcheck="false"></label>
-      <label class="fld" for="side">Головка стоит<select id="side"><option value="R">справа от ленты</option><option value="L">слева от ленты</option></select></label>
+      <label class="fld" for="side">Головка стоит<select id="side"><option value="R">справа от числа (в пустой клетке)</option><option value="L">слева от числа (в пустой клетке)</option><option value="F">на первой (старшей) цифре</option><option value="E">на последней (младшей) цифре</option></select></label>
       <button class="btn" id="addq" type="button">+ состояние</button>
     </div>
   </section>
@@ -124,6 +124,8 @@ table{border-collapse:collapse;font-variant-numeric:tabular-nums}
 const L='λ', SYM=[L,'0','1'];
 const P=[
  {name:'Разбор: демоверсия 2027',n:2025,side:'R',prog:{q0:{λ:'λ, L, q1'},q1:{λ:'1, L, q2','0':'0, L, q1','1':'1, L, q1'},q2:{λ:'λ, S, q2'}}},
+ {name:'Тренировочный вариант № 4, задание 12',n:2026,side:'F',note:'Задание из тренировочного варианта № 4. Ведущие нули в результате тоже считаются частью числа.',prog:{q0:{λ:'λ, L, q2','0':'1, R, q1','1':'0, R, q1'},q1:{λ:'λ, L, q2','0':'0, R, q0','1':'1, R, q0'},q2:{λ:'1, S, q2','0':'1, S, q2','1':'0, L, q2'}}},
+ {name:'Тренировочный вариант № 5, задание 12',n:1856,side:'F',note:'Задание из тренировочного варианта № 5.',prog:{q0:{λ:'λ, L, q1','0':'0, R, q0','1':'1, R, q0'},q1:{λ:'λ, S, q1','0':'1, L, q1','1':'0, L, q2'},q2:{λ:'1, S, q2','0':'0, L, q2','1':'1, L, q2'}}},
  {name:'Вариант 1',n:1013,side:'L',prog:{q0:{λ:'λ, R, q1'},q1:{λ:'0, S, q1','0':'0, R, q1','1':'1, R, q1'}}},
  {name:'Вариант 2',n:1234,side:'R',prog:{q0:{λ:'0, R, q1'},q1:{λ:'1, S, q1'}}},
  {name:'Вариант 3',n:1023,side:'R',prog:{q0:{λ:'λ, L, q1'},q1:{λ:'1, S, q1','0':'1, S, q1','1':'0, L, q1'}}},
@@ -144,7 +146,7 @@ let prog={}, states=[], start='', side='R', note='';
 let S=null, hist=[], timer=null, lastCmd=null, wrotePos=null;
 
 const parse=t=>{const p=t.split(',').map(x=>x.trim());if(p.length!==3)return null;let [w,m,q]=p;if(w==='')w=L;if(w==='\\'||w==='l'||w==='λ')w=L;if(!SYM.includes(w)||!['L','R','N','S'].includes(m.toUpperCase())||!/^q\d+$/.test(q))return null;return {w,m:m.toUpperCase(),q}};
-const fresh=()=>{const tape={};[...start].forEach((c,i)=>tape[i]=c);return {tape,pos:side==='R'?start.length:-1,q:'q0',n:0,halt:false,err:''}};
+const fresh=()=>{const tape={};[...start].forEach((c,i)=>tape[i]=c);return {tape,pos:{R:start.length,L:-1,F:0,E:start.length-1}[side]??start.length,q:'q0',n:0,halt:false,err:''}};
 const clone=s=>({tape:{...s.tape},pos:s.pos,q:s.q,n:s.n,halt:s.halt,err:s.err});
 const readTape=t=>{const k=Object.keys(t).map(Number).filter(i=>t[i]!==L);if(!k.length)return '';let a=Math.min(...k),b=Math.max(...k),o='';for(let i=a;i<=b;i++)o+=t[i]??L;return o};
 
@@ -168,6 +170,7 @@ function stepOnce(){
   if(S.n>=5000&&!S.halt){S.halt=true;S.err='Больше 5000 тактов — похоже, программа зациклилась.'}
   return true;
 }
+const sideSay={R:'в пустой ячейке справа от числа',L:'в пустой ячейке слева от числа',F:'на первой (старшей) цифре числа',E:'на последней (младшей) цифре числа'};
 const moveWord={L:'сдвиг влево',R:'сдвиг вправо',N:'головка остаётся на месте',S:'остановка'};
 function draw(){
   const t=S.tape,k=Object.keys(t).map(Number);
@@ -180,14 +183,14 @@ function draw(){
   $('stateInfo').textContent=S.halt?'программа остановилась':`состояние ${S.q} · головка видит «${t[S.pos]??L}»`;
   let say='';
   if(S.err)say=S.err;
-  else if(!lastCmd)say=`Старт: головка в пустой ячейке ${side==='R'?'справа':'слева'} от числа, состояние q0. Нажмите «Шаг».`;
+  else if(!lastCmd)say=`Старт: головка стоит ${sideSay[side]}, состояние q0. Нажмите «Шаг».`;
   else{const m=lastCmd.cmd;say=`Такт ${S.n}: в состоянии <em>${lastCmd.q}</em> головка видела «${lastCmd.c}» → команда <em>${m.w}, ${m.m}, ${m.q}</em>: ${m.w===lastCmd.c?'символ не меняется':`записывает «${m.w}»`}, ${moveWord[m.m]}${m.m==='S'?'':`, состояние ${m.q}`}.`}
   $('say').innerHTML=say;
   document.querySelectorAll('.prog td').forEach(td=>td.classList.toggle('on',!S.halt&&td.dataset.q===S.q&&td.dataset.c===(t[S.pos]??L)));
   $('back').disabled=!hist.length;$('step').disabled=S.halt;$('run').disabled=S.halt;
   const out=readTape(t),orig=start;
   const dec=/^1[01]*$/.test(orig)?` — это число ${parseInt(orig,2)}`:'';
-  $('task').textContent=(note?note+' ':'')+`На ленте: ${orig}${dec}. Головка стоит ${side==='R'?'справа':'слева'} от последовательности, начальное состояние q0.`;
+  $('task').textContent=(note?note+' ':'')+`На ленте: ${orig}${dec}. Головка стоит ${sideSay[side]}, начальное состояние q0.`;
   let r=`<div class="small">Сейчас на ленте</div><code>${out||'пусто'}</code>`;
   if(S.halt&&!S.err){const v=out.replace(/λ/g,'');r+=`<div class="small" style="margin-top:10px">Ответ: число в десятичной системе (ведущие нули не пишутся)</div><div class="big">${v?parseInt(v,2):0}</div><div class="small">${S.n} ${S.n%10===1&&S.n%100!==11?'такт':(S.n%10>=2&&S.n%10<=4&&(S.n%100<12||S.n%100>14)?'такта':'тактов')}; символов на ленте: ${out.length}, единиц: ${(out.match(/1/g)||[]).length}, нулей: ${(out.match(/0/g)||[]).length}</div>`}
   else r+=`<div class="small">Ответ появится, когда программа остановится.</div>`;
