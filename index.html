@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Тренажёр машины Тьюринга</title>
+<meta name="claude:search" content="Пошаговый тренажёр машины Тьюринга для задания 12 ЕГЭ по информатике. Лента с головкой, таблица программы с подсветкой текущей команды, кнопки шага, запуска и отката, журнал тактов и итоговое число. Готовые варианты задач и редактор своей программы; похоже на эмулятор или симулятор исполнителя МТ.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday: учебный тренажёр, спокойный и точный
+   IDEA бумажная лента вычислительной машины с читающей головкой
+   PICTURE крупная лента во всю ширину, головка с состоянием, записанная ячейка вспыхивает
+   COLOUR белый, чёрный, кобальт #1240e0 для головки и текущей команды, бледные зоны #eef2ff
+   TYPE Space Grotesk + Inter
+   LAYOUT полоса заголовка, лента во всю ширину, ниже программа слева и пояснения справа; на телефоне в колонку */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0a0d18);--ink:light-dark(#0b0f1f,#e8ecff);--mute:light-dark(#4a5170,#a3acd0);--co:light-dark(#1240e0,#6c8cff);--pale:light-dark(#eef2ff,#141a33);--edge:light-dark(#0b0f1f,#8e9ad0);--soft:light-dark(#d6ddf7,#2a3358);--hot:light-dark(#ffd84d,#8a6d00)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Space Grotesk",Inter,sans-serif;letter-spacing:-.02em;line-height:1.05;margin:0}
+button,select,input{font:inherit;font-size:16px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.top{background:var(--co);color:#fff;padding:18px max(4vw,16px);display:flex;flex-wrap:wrap;gap:12px 24px;align-items:end;justify-content:space-between}
+.top h1{font-size:clamp(28px,4vw,40px)}
+.top p{margin:6px 0 0;opacity:.9;max-width:60ch}
+.pick{display:flex;flex-direction:column;gap:4px;font-size:14px}
+.pick select{min-height:44px;padding:0 12px;border:2px solid #fff;background:transparent;color:#fff;border-radius:6px;max-width:100%}
+.pick option{color:#0b0f1f}
+</style>
+<header class="top">
+  <div><h1>Машина Тьюринга: тренажёр к заданию 12</h1><p>Выберите вариант, нажимайте «Шаг» и следите, что головка делает с лентой.</p></div>
+  <label class="pick" for="preset">Вариант<select id="preset"></select></label>
+</header>
+
+<style>
+.tapeband{background:var(--pale);padding:28px max(4vw,16px) 22px;border-bottom:1px solid var(--soft)}
+.meta{display:flex;flex-wrap:wrap;gap:8px 28px;align-items:baseline;margin-bottom:14px}
+.meta b{font-family:"Space Grotesk",sans-serif;font-size:clamp(22px,3vw,30px)}
+.meta span{color:var(--mute);font-size:14px}
+.tape{overflow-x:auto;scroll-behavior:smooth;padding:58px 4px 10px}
+.row{display:flex;gap:0;width:max-content;margin:0 auto}
+.cell{position:relative;width:48px;height:56px;border:2px solid var(--edge);margin-left:-2px;background:var(--bg);display:grid;place-items:center;font:600 24px "Space Grotesk",sans-serif}
+.cell.empty{color:var(--mute);font-weight:500}
+.cell.head{outline:4px solid var(--co);outline-offset:-1px;z-index:1}
+.cell.wrote{animation:flash .6s}
+@keyframes flash{from{background:var(--hot)}to{background:var(--bg)}}
+.hd{position:absolute;bottom:calc(100% + 8px);left:50%;transform:translateX(-50%);background:var(--co);color:#fff;font:600 15px "Space Grotesk",sans-serif;padding:3px 10px;border-radius:6px;white-space:nowrap}
+.hd::after{content:"";position:absolute;top:100%;left:50%;margin-left:-7px;border:7px solid transparent;border-top-color:var(--co)}
+.say{margin:14px 0 0;min-height:3.1em;font-size:17px;max-width:80ch}
+.say em{font-style:normal;font-family:"Space Grotesk",sans-serif;font-weight:600;color:var(--co)}
+.ctl{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:16px}
+.btn{min-height:44px;padding:0 18px;border-radius:6px;border:2px solid var(--edge);background:var(--bg);color:var(--ink);cursor:pointer;font-weight:600}
+.btn.main{background:var(--co);border-color:var(--co);color:#fff}
+.btn:disabled{opacity:.45;cursor:default}
+.btn:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+.spd{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--mute)}
+.spd input{accent-color:var(--co);width:130px}
+</style>
+<section class="tapeband" aria-label="Лента и управление">
+  <div class="meta"><b id="stepNo">Такт 0</b><span id="stateInfo"></span></div>
+  <div class="tape" id="tape"><div class="row" id="row"></div></div>
+  <p class="say" id="say" aria-live="polite"></p>
+  <div class="ctl">
+    <button class="btn" id="back" type="button">← Назад</button>
+    <button class="btn main" id="step" type="button">Шаг →</button>
+    <button class="btn" id="run" type="button">Пуск</button>
+    <button class="btn" id="reset" type="button">Сначала</button>
+    <label class="spd" for="speed">Скорость<input id="speed" type="range" min="1" max="20" value="4"></label>
+  </div>
+</section>
+
+<style>
+.work{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:28px;padding:28px max(4vw,16px) 40px;max-width:1240px}
+@media(max-width:760px){.work{grid-template-columns:minmax(0,1fr)}}
+.work h2{font-size:22px;margin-bottom:10px}
+.task{margin:0 0 14px;max-width:70ch}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;font-variant-numeric:tabular-nums}
+.prog th,.prog td{border:1.5px solid var(--edge);padding:0;text-align:center}
+.prog th{background:var(--pale);font:600 16px "Space Grotesk",sans-serif;padding:8px 14px}
+.prog td input{width:8.2em;min-height:44px;border:0;background:transparent;color:var(--ink);text-align:center;font-family:"Space Grotesk",sans-serif}
+.prog td.on{background:var(--co)}.prog td.on input{color:#fff;font-weight:600}
+.prog td.bad input{color:#d4282b}
+.small{font-size:14px;color:var(--mute);margin:8px 0 0}
+.edit{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px;align-items:end}
+.fld{display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--mute)}
+.fld input,.fld select{min-height:44px;padding:0 10px;border:1.5px solid var(--edge);border-radius:6px;background:var(--bg);color:var(--ink)}
+.fld input{width:11em}
+.res{border:2px solid var(--edge);border-radius:8px;padding:14px 16px;margin-bottom:18px}
+.res .big{font:700 clamp(30px,5vw,44px) "Space Grotesk",sans-serif;color:var(--co);line-height:1.1}
+.res code{font:600 17px "Space Grotesk",sans-serif;overflow-wrap:anywhere}
+.log td,.log th{padding:5px 10px;border-bottom:1px solid var(--soft);text-align:left;font-size:14px;white-space:nowrap}
+.log th{color:var(--mute);font-weight:500}
+</style>
+<main class="work">
+  <section>
+    <h2>Программа</h2>
+    <p class="task" id="task"></p>
+    <div class="scroll"><table class="prog" id="prog"></table></div>
+    <p class="small">Команда: символ, сдвиг (L — влево, R — вправо, N — на месте, S — стоп), новое состояние. Клетки можно править; пустая клетка — такой ситуации быть не должно.</p>
+    <div class="edit">
+      <label class="fld" for="num">Число на ленте<input id="num" inputmode="numeric" autocomplete="off"></label>
+      <label class="fld" for="raw">или своя лента (0, 1)<input id="raw" autocomplete="off" spellcheck="false"></label>
+      <label class="fld" for="side">Головка стоит<select id="side"><option value="R">справа от ленты</option><option value="L">слева от ленты</option></select></label>
+      <button class="btn" id="addq" type="button">+ состояние</button>
+    </div>
+  </section>
+  <section>
+    <h2>Результат</h2>
+    <div class="res" id="res"></div>
+    <h2>Журнал тактов</h2>
+    <div class="scroll"><table class="log"><thead><tr><th>Такт</th><th>Состояние</th><th>Видит</th><th>Команда</th></tr></thead><tbody id="log"></tbody></table></div>
+  </section>
+</main>
+
+<script>
+{
+const L='λ', SYM=[L,'0','1'];
+const P=[
+ {name:'Разбор: демоверсия 2027',n:2025,side:'R',prog:{q0:{λ:'λ, L, q1'},q1:{λ:'1, L, q2','0':'0, L, q1','1':'1, L, q1'},q2:{λ:'λ, S, q2'}}},
+ {name:'Вариант 1',n:1013,side:'L',prog:{q0:{λ:'λ, R, q1'},q1:{λ:'0, S, q1','0':'0, R, q1','1':'1, R, q1'}}},
+ {name:'Вариант 2',n:1234,side:'R',prog:{q0:{λ:'0, R, q1'},q1:{λ:'1, S, q1'}}},
+ {name:'Вариант 3',n:1023,side:'R',prog:{q0:{λ:'λ, L, q1'},q1:{λ:'1, S, q1','0':'1, S, q1','1':'0, L, q1'}}},
+ {name:'Вариант 4',n:2048,side:'R',prog:{q0:{λ:'λ, L, q1'},q1:{'0':'1, L, q1','1':'0, S, q1'}}},
+ {name:'Вариант 5',n:2026,side:'L',prog:{q0:{λ:'λ, R, q1'},q1:{λ:'λ, S, q1','0':'1, R, q1','1':'0, R, q1'}}},
+ {name:'Вариант 6',n:1000,side:'R',prog:{q0:{λ:'λ, L, q1'},q1:{'0':'1, L, q1','1':'1, S, q1'}}},
+ {name:'Вариант 7',n:2026,side:'R',prog:{q0:{λ:'λ, L, q1'},q1:{'0':'λ, L, q2','1':'λ, L, q2'},q2:{'0':'λ, S, q2','1':'λ, S, q2'}}},
+ {name:'Вариант 8',n:2027,side:'L',prog:{q0:{λ:'λ, R, q1'},q1:{λ:'λ, S, q1','0':'0, R, q2','1':'1, R, q2'},q2:{λ:'λ, S, q2','0':'1, R, q1','1':'0, R, q1'}}},
+ {name:'Вариант 9',n:2026,side:'L',prog:{q0:{λ:'λ, R, q1'},q1:{λ:'0, S, q1','0':'0, R, q1','1':'1, R, q2'},q2:{λ:'1, S, q2','0':'0, R, q2','1':'1, R, q1'}}},
+ {name:'Вариант 10',n:1500,side:'L',prog:{q0:{λ:'0, L, q1'},q1:{λ:'1, S, q1'}}},
+ {name:'Вариант 11 (короткий пример)',raw:'0110100111',side:'R',note:'На экзамене в такой задаче 1000 символов; здесь короткая лента, чтобы увидеть, какую часть последовательности меняет программа.',prog:{q0:{λ:'λ, L, q1'},q1:{λ:'λ, S, q1','0':'0, S, q1','1':'λ, L, q1'}}},
+ {name:'Вариант 12 (короткий пример)',raw:'1001011',side:'R',note:'На экзамене в такой задаче 1500 символов; здесь короткая лента, чтобы увидеть, какую часть последовательности меняет программа.',prog:{q0:{λ:'λ, L, q1'},q1:{λ:'λ, S, q1','0':'1, S, q1','1':'0, L, q1'}}},
+ {name:'Вариант 13 (короткий пример)',raw:'1101000',side:'R',note:'На экзамене в такой задаче 1000 символов; здесь короткая лента, чтобы увидеть, какую часть последовательности меняет программа.',prog:{q0:{λ:'λ, L, q1'},q1:{λ:'λ, S, q1','0':'λ, L, q1','1':'0, S, q1'}}}
+];
+const $=id=>document.getElementById(id);
+const esc=v=>String(v).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+let prog={}, states=[], start='', side='R', note='';
+let S=null, hist=[], timer=null, lastCmd=null, wrotePos=null;
+
+const parse=t=>{const p=t.split(',').map(x=>x.trim());if(p.length!==3)return null;let [w,m,q]=p;if(w==='')w=L;if(w==='\\'||w==='l'||w==='λ')w=L;if(!SYM.includes(w)||!['L','R','N','S'].includes(m.toUpperCase())||!/^q\d+$/.test(q))return null;return {w,m:m.toUpperCase(),q}};
+const fresh=()=>{const tape={};[...start].forEach((c,i)=>tape[i]=c);return {tape,pos:side==='R'?start.length:-1,q:'q0',n:0,halt:false,err:''}};
+const clone=s=>({tape:{...s.tape},pos:s.pos,q:s.q,n:s.n,halt:s.halt,err:s.err});
+const readTape=t=>{const k=Object.keys(t).map(Number).filter(i=>t[i]!==L);if(!k.length)return '';let a=Math.min(...k),b=Math.max(...k),o='';for(let i=a;i<=b;i++)o+=t[i]??L;return o};
+
+function load(i){
+  const p=P[i];stop();
+  prog=JSON.parse(JSON.stringify(p.prog));states=Object.keys(prog);
+  start=p.raw||p.n.toString(2);side=p.side;note=p.note||'';
+  $('num').value=p.raw?'':p.n;$('raw').value=start;$('side').value=side;
+  restart();
+}
+function restart(){stop();S=fresh();hist=[];lastCmd=null;wrotePos=null;drawProg();draw()}
+function stepOnce(){
+  if(S.halt)return false;
+  const c=S.tape[S.pos]??L, txt=(prog[S.q]||{})[c]||'', cmd=parse(txt);
+  hist.push(clone(S));
+  if(!cmd){S.halt=true;S.err=txt?`Команда «${esc(txt)}» записана с ошибкой.`:`Для состояния ${S.q} и символа «${c}» команды нет — программа не может продолжать.`;lastCmd={q:S.q,c};return false}
+  lastCmd={q:S.q,c,cmd};
+  S.tape[S.pos]=cmd.w;wrotePos=(cmd.w!==c)?S.pos:null;S.n++;
+  if(cmd.m==='L')S.pos--;else if(cmd.m==='R')S.pos++;
+  S.q=cmd.q;if(cmd.m==='S')S.halt=true;
+  if(S.n>=5000&&!S.halt){S.halt=true;S.err='Больше 5000 тактов — похоже, программа зациклилась.'}
+  return true;
+}
+const moveWord={L:'сдвиг влево',R:'сдвиг вправо',N:'головка остаётся на месте',S:'остановка'};
+function draw(){
+  const t=S.tape,k=Object.keys(t).map(Number);
+  const a=Math.min(-3,S.pos-3,...k),b=Math.max(start.length+2,S.pos+3,...k);
+  let h='';
+  for(let i=a;i<=b;i++){const c=t[i]??L;h+=`<div class="cell${c===L?' empty':''}${i===S.pos?' head':''}${i===wrotePos?' wrote':''}">${c}${i===S.pos?`<span class="hd">${S.halt?'стоп':S.q}</span>`:''}</div>`}
+  $('row').innerHTML=h;
+  const hc=$('row').querySelector('.head');if(hc){const tp=$('tape');tp.scrollLeft=hc.offsetLeft-tp.clientWidth/2+24}
+  $('stepNo').textContent=`Такт ${S.n}`;
+  $('stateInfo').textContent=S.halt?'программа остановилась':`состояние ${S.q} · головка видит «${t[S.pos]??L}»`;
+  let say='';
+  if(S.err)say=S.err;
+  else if(!lastCmd)say=`Старт: головка в пустой ячейке ${side==='R'?'справа':'слева'} от числа, состояние q0. Нажмите «Шаг».`;
+  else{const m=lastCmd.cmd;say=`Такт ${S.n}: в состоянии <em>${lastCmd.q}</em> головка видела «${lastCmd.c}» → команда <em>${m.w}, ${m.m}, ${m.q}</em>: ${m.w===lastCmd.c?'символ не меняется':`записывает «${m.w}»`}, ${moveWord[m.m]}${m.m==='S'?'':`, состояние ${m.q}`}.`}
+  $('say').innerHTML=say;
+  document.querySelectorAll('.prog td').forEach(td=>td.classList.toggle('on',!S.halt&&td.dataset.q===S.q&&td.dataset.c===(t[S.pos]??L)));
+  $('back').disabled=!hist.length;$('step').disabled=S.halt;$('run').disabled=S.halt;
+  const out=readTape(t),orig=start;
+  const dec=/^1[01]*$/.test(orig)?` — это число ${parseInt(orig,2)}`:'';
+  $('task').textContent=(note?note+' ':'')+`На ленте: ${orig}${dec}. Головка стоит ${side==='R'?'справа':'слева'} от последовательности, начальное состояние q0.`;
+  let r=`<div class="small">Сейчас на ленте</div><code>${out||'пусто'}</code>`;
+  if(S.halt&&!S.err){const v=out.replace(/λ/g,'');r+=`<div class="small" style="margin-top:10px">Ответ: число в десятичной системе (ведущие нули не пишутся)</div><div class="big">${v?parseInt(v,2):0}</div><div class="small">${S.n} ${S.n%10===1&&S.n%100!==11?'такт':(S.n%10>=2&&S.n%10<=4&&(S.n%100<12||S.n%100>14)?'такта':'тактов')}; символов на ленте: ${out.length}, единиц: ${(out.match(/1/g)||[]).length}, нулей: ${(out.match(/0/g)||[]).length}</div>`}
+  else r+=`<div class="small">Ответ появится, когда программа остановится.</div>`;
+  $('res').innerHTML=r;
+  $('log').innerHTML=hist.slice(-30).map(h=>{const c=h.tape[h.pos]??L;return `<tr><td>${h.n+1}</td><td>${h.q}</td><td>${c}</td><td>${esc((prog[h.q]||{})[c]||'—')}</td></tr>`}).reverse().join('')||'<tr><td colspan="4">Пока ни одного такта.</td></tr>';
+}
+function drawProg(){
+  let h=`<thead><tr><th></th>${SYM.map(c=>`<th>${c}</th>`).join('')}</tr></thead><tbody>`;
+  h+=states.map(q=>`<tr><th>${q}</th>${SYM.map(c=>`<td data-q="${q}" data-c="${c}"><input id="c-${q}-${c==='λ'?'e':c}" value="${esc((prog[q]||{})[c]||'')}" aria-label="${q}, символ ${c}" autocomplete="off" spellcheck="false"></td>`).join('')}</tr>`).join('');
+  $('prog').innerHTML=h+'</tbody>';
+  $('prog').querySelectorAll('td').forEach(td=>{const inp=td.querySelector('input');const chk=()=>td.classList.toggle('bad',inp.value.trim()!==''&&!parse(inp.value));chk();inp.addEventListener('input',()=>{(prog[td.dataset.q]=prog[td.dataset.q]||{})[td.dataset.c]=inp.value.trim();chk();restart()})});
+}
+function stop(){if(timer){clearInterval(timer);timer=null}$('run').textContent='Пуск'}
+$('step').onclick=()=>{stop();stepOnce();draw()};
+$('back').onclick=()=>{stop();if(hist.length){S=hist.pop();lastCmd=null;wrotePos=null;draw()}};
+$('reset').onclick=restart;
+$('run').onclick=()=>{if(timer){stop();return}$('run').textContent='Пауза';const go=()=>{if(!stepOnce()||S.halt){draw();stop();return}draw()};timer=setInterval(go,1000/ +$('speed').value)};
+$('speed').oninput=()=>{if(timer){stop();$('run').click()}};
+$('num').oninput=()=>{const v=$('num').value.trim();if(/^\d+$/.test(v)){start=BigInt(v).toString(2);$('raw').value=start;note='';restart()}};
+$('raw').oninput=()=>{const v=$('raw').value.trim();if(/^[01]+$/.test(v)){start=v;$('num').value='';note='';restart()}};
+$('side').onchange=()=>{side=$('side').value;restart()};
+$('addq').onclick=()=>{const q='q'+states.length;states.push(q);prog[q]={};drawProg();draw()};
+$('preset').innerHTML=P.map((p,i)=>`<option value="${i}">${p.name}</option>`).join('');
+$('preset').onchange=()=>load(+$('preset').value);
+document.addEventListener('keydown',e=>{if(e.target.tagName==='INPUT'||e.target.tagName==='SELECT')return;if(e.key==='ArrowRight'){e.preventDefault();$('step').click()}if(e.key==='ArrowLeft'){e.preventDefault();$('back').click()}});
+load(0);
+}
+</script>
+</body>
+</html>
